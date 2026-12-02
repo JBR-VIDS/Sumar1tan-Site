@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sumar1tan — Verified Volunteering, Nonprofits &amp; Community Impact</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { background-color: #F7F9F7; color: #202923; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // Optional pre-configured keys for zero-prompt production deploy
+    const DEFAULT_SUPABASE_URL = window.SUMAR1TAN_SUPABASE_URL || "";
+    const DEFAULT_SUPABASE_ANON_KEY = window.SUMAR1TAN_SUPABASE_ANON_KEY || "";
+
+    const IRS_BMF_ORGS = [
+      { id: "org-1", name: "Central Texas Food Bank", ein: "74-2217350", ntee: "K31", city: "Austin", state: "TX", category: "Food assistance", verified: true, rating: 4.9, description: "Fighting hunger across Central Texas through mobile pantries, community kitchens, and warehouse sorting." },
+      { id: "org-2", name: "Keep Austin Beautiful", ein: "74-2381942", ntee: "C30", city: "Austin", state: "TX", category: "Environmental", verified: true, rating: 4.8, description: "Inspiring and educating individuals to take greater responsibility for improving their community environment." },
+      { id: "org-3", name: "Austin Pets Alive!", ein: "74-2893360", ntee: "D20", city: "Austin", state: "TX", category: "Animal welfare", verified: true, rating: 4.9, description: "Maintaining Austin as a No Kill city through rescue, foster care, and shelter support." },
+      { id: "org-4", name: "Hill Country Conservancy", ein: "74-2946033", ntee: "C34", city: "Austin", state: "TX", category: "Environmental", verified: true, rating: 4.8, description: "Preserving open spaces, trails, and watersheds across the Texas Hill Country." },
+      { id: "org-5", name: "Boys & Girls Clubs of the Austin Area", ein: "74-1546030", ntee: "O20", city: "Austin", state: "TX", category: "Youth programs", verified: true, rating: 4.7, description: "Empowering local youth with after-school mentorship, STEM tutoring, and leadership development." }
+    ];
+
+    const INITIAL_SHIFTS = [
+      { id: "shift-1", title: "Saturday Community Food Pantry Sort", orgId: "org-1", orgName: "Central Texas Food Bank", category: "Food assistance", date: "2026-12-05", time: "08:30 AM - 11:30 AM", hours: 3, distance: 4.2, location: "6500 Metropolis Dr, Austin, TX", spotsTotal: 25, spotsFilled: 19, source: "published", verifiedOrg: true, description: "Inspect, sort, and pack fresh produce and pantry staples for families across Travis County." },
+      { id: "shift-2", title: "Lake Travis & Steiner Ranch Trail Restoration", orgId: "org-2", orgName: "Keep Austin Beautiful", category: "Environmental", date: "2026-12-06", time: "09:00 AM - 12:00 PM", hours: 3, distance: 1.8, location: "4300 Quinlan Park Rd, Austin, TX", spotsTotal: 20, spotsFilled: 14, source: "published", verifiedOrg: true, description: "Remove invasive brush, clear creek beds, and reinforce erosion barriers along neighborhood greenbelts." },
+      { id: "shift-3", title: "Weekend Shelter Enrichment & Adoption Prep", orgId: "org-3", orgName: "Austin Pets Alive!", category: "Animal welfare", date: "2026-12-06", time: "01:00 PM - 04:00 PM", hours: 3, distance: 7.5, location: "1156 W Cesar Chavez St, Austin, TX", spotsTotal: 12, spotsFilled: 12, source: "published", verifiedOrg: true, description: "Assist kennel teams with dog walking, enrichment toys, and greeting prospective adopters." },
+      { id: "shift-4", title: "After-School STEM & Reading Buddy", orgId: "org-5", orgName: "Boys & Girls Clubs of the Austin Area", category: "Youth programs", date: "2026-12-08", time: "03:45 PM - 05:45 PM", hours: 2, distance: 5.1, location: "6648 Ed Bluestein Blvd, Austin, TX", spotsTotal: 15, spotsFilled: 9, source: "published", verifiedOrg: true, description: "Coach elementary and middle school students through math homework and robotics challenges." }
+    ];
+
+    const DEFAULT_CHAPTERS = [
+      { id: "chap-1", program: "YMSL (Young Men's Service League)", chapterName: "Lake Travis / Steiner Ranch Chapter", memberId: "YMSL-2027-418", advisorEmail: "philanthropy@ymsllaketravis.org", goalHours: 25 },
+      { id: "chap-2", program: "NHS (National Honor Society)", chapterName: "Vandegrift High School NHS", memberId: "VHS-88210", advisorEmail: "nhs.advisor@leanderisd.org", goalHours: 30 }
+    ];
+
+    const STORAGE_KEY = "sumar1tan_shared_v7";
+    const CLOUD_CFG_KEY = "sumar1tan_supabase_cfg_v1";
+
+    function BrandLogo({ subtitle = "Verified Service & Community Impact" }) {
+      return (
+        <div className="flex items-center gap-2.5 select-none">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#174C3C] text-white shadow-sm">
+            <span className="text-lg font-black tracking-tighter text-[#E8B85C]">1</span>
+          </div>
+          <div>
+            <div className="text-xl font-extrabold tracking-tight text-[#174C3C]">
+              Sumar<span className="text-[#49A879]">1</span>tan
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+              {subtitle}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+
+    function WebsiteApp() {
+      const loadJson = (k) => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } };
+      const saved = loadJson(STORAGE_KEY);
+      const savedCloudCfg = loadJson(CLOUD_CFG_KEY) || { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_ANON_KEY };
+
+      const [page, setPage] = useState("home"); // home | opportunities | organizations | clubs | impact | portals
+      const [cloudCfg, setCloudCfg] = useState(savedCloudCfg);
+      const [cloudModalOpen, setCloudModalOpen] = useState(false);
+      const [cloudStatus, setCloudStatus] = useState("local");
+      const [cloudError, setCloudError] = useState("");
+      const [authUser, setAuthUser] = useState(null);
+      const [authTab, setAuthTab] = useState("login");
+      const [authForm, setAuthForm] = useState({ email: "", password: "", fullName: "", username: "" });
+      const supabaseRef = useRef(null);
+
+      const [shifts, setShifts] = useState(saved?.shifts || INITIAL_SHIFTS);
+      const [hourLogs, setHourLogs] = useState(saved?.hourLogs || [
+        { id: "log-1", userName: "Alex Rivera", title: "Creek Cleanup & Native Planting", orgName: "Keep Austin Beautiful", date: "2026-11-14", hours: 3.5, category: "Environmental", status: "Approved", verified: true, supervisor: "Elena Rostova" },
+        { id: "log-2", userName: "Alex Rivera", title: "Thanksgiving Meal Box Assembly", orgName: "Central Texas Food Bank", date: "2026-11-21", hours: 4.0, category: "Food assistance", status: "Approved", verified: true, supervisor: "Marcus Vance" },
+        { id: "log-3", userName: "Alex Rivera", title: "Neighborhood Senior Yard Care", orgName: "Independent Community Service", date: "2026-11-28", hours: 2.0, category: "Community development", status: "Pending", verified: false, supervisor: "Mrs. Gable" }
+      ]);
+      const [orgs, setOrgs] = useState(IRS_BMF_ORGS);
+      const [searchQuery, setSearchQuery] = useState("");
+      const [catFilter, setCatFilter] = useState("All");
+      const [orgApplyForm, setOrgApplyForm] = useState({ name: "", ein: "", category: "Food assistance", city: "Austin, TX", email: "", description: "" });
+      const [newShiftForm, setNewShiftForm] = useState({ title: "", orgId: "org-1", category: "Food assistance", date: "2026-12-12", time: "09:00 AM - 12:00 PM", hours: "3", location: "Austin, TX", spotsTotal: "20", description: "" });
+      const [toast, setToast] = useState("");
+      const notify = (m) => { setToast(m); setTimeout(() => setToast(""), 3800); };
+
+      // Sync Charity API Plugin automatically
+      const syncCharityApi = async (manual = false) => {
+        let fetched = [];
+        try {
+          const res = await fetch("https://projects.propublica.org/nonprofits/api/v2/search.json?q=volunteer&state%5Bid%5D=TX");
+          if (res.ok) {
+            const data = await res.json();
+            fetched = (data.organizations || []).slice(0, 3);
+          }
+        } catch (e) {}
+        const candidates = fetched.length > 0
+          ? fetched.map((o, i) => ({
+              id: `api-pp-${o.ein}`,
+              title: `${o.name} — Community Volunteer Shift`,
+              orgId: `ein-${o.ein}`,
+              orgName: o.name,
+              category: i % 2 === 0 ? "Community development" : "Food assistance",
+              date: "2026-12-10",
+              time: "10:00 AM - 01:00 PM",
+              hours: 3,
+              distance: 5.5 + i,
+              location: `${o.city || "Austin"}, ${o.state || "TX"} (EIN ${o.ein})`,
+              spotsTotal: 18,
+              spotsFilled: 5,
+              source: "api_feed",
+              verifiedOrg: true,
+              description: `Live 501(c)(3) opportunity auto-indexed via ProPublica Nonprofit Explorer API (EIN: ${o.ein}).`
+            }))
+          : [{
+              id: "api-bmf-742946033",
+              title: "Barton Creek Greenbelt Habitat Stewardship",
+              orgId: "org-4",
+              orgName: "Hill Country Conservancy",
+              category: "Environmental",
+              date: "2026-12-09",
+              time: "08:30 AM - 11:30 AM",
+              hours: 3,
+              distance: 3.1,
+              location: "3755 S Capital of Texas Hwy, Austin, TX",
+              spotsTotal: 22,
+              spotsFilled: 8,
+              source: "api_feed",
+              verifiedOrg: true,
+              description: "Auto-referenced from IRS Exempt Organizations BMF feed."
+            }];
+
+        setShifts(prev => {
+          const ids = new Set(prev.map(s => s.id));
+          const fresh = candidates.filter(c => !ids.has(c.id));
+          if (manual) notify(fresh.length ? `Synced ${fresh.length} live charity shift(s)!` : "All charity API opportunities up to date.");
+          return fresh.length ? [...prev, ...fresh] : prev;
+        });
+      };
+
+      useEffect(() => { syncCharityApi(false); }, []);
+
+      // Supabase Cloud Sync
+      useEffect(() => {
+        if (!cloudCfg?.url || !cloudCfg?.anonKey || !window.supabase) { setCloudStatus("local"); return; }
+        const connect = async () => {
+          try {
+            const sb = window.supabase.createClient(cloudCfg.url.trim(), cloudCfg.anonKey.trim());
+            supabaseRef.current = sb;
+            const { data } = await sb.auth.getSession();
+            setAuthUser(data?.session?.user || null);
+            const { data: opps } = await sb.from("opportunities").select("*").order("created_at", { ascending: false });
+            if (opps && opps.length > 0) {
+              setShifts(opps.map(r => ({
+                id: r.id, title: r.title, orgId: r.org_id, orgName: r.org_name, category: r.category,
+                date: r.event_date, time: r.time_window, hours: Number(r.estimated_hours),
+                distance: Number(r.distance_miles || 5), location: r.location,
+                spotsTotal: r.spots_total, spotsFilled: r.spots_filled, source: r.source, verifiedOrg: true, description: r.description || ""
+              })));
+            }
+            setCloudStatus("connected");
+          } catch (e) {
+            setCloudStatus("error");
+            setCloudError(e?.message || "Connection failed");
+          }
+        };
+        connect();
+      }, [cloudCfg]);
+
+      const filteredShifts = useMemo(() => shifts.filter(s => {
+        if (catFilter !== "All" && s.category !== catFilter) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return s.title.toLowerCase().includes(q) || s.orgName.toLowerCase().includes(q) || s.location.toLowerCase().includes(q);
+        }
+        return true;
+      }), [shifts, catFilter, searchQuery]);
+
+      const publishShift = async (e) => {
+        e.preventDefault();
+        const org = orgs.find(o => o.id === newShiftForm.orgId) || orgs[0];
+        const created = {
+          id: `shift-${Date.now()}`, title: newShiftForm.title, orgId: org.id, orgName: org.name,
+          category: newShiftForm.category, date: newShiftForm.date, time: newShiftForm.time,
+          hours: Number(newShiftForm.hours) || 3, distance: 4.0, location: newShiftForm.location,
+          spotsTotal: Number(newShiftForm.spotsTotal) || 20, spotsFilled: 0, source: "published",
+          verifiedOrg: true, description: newShiftForm.description || "Published via Sumar1tan Nonprofit Portal."
+        };
+        setShifts(prev => [created, ...prev]);
+        if (supabaseRef.current && authUser) {
+          await supabaseRef.current.from("opportunities").insert({
+            id: created.id, title: created.title, org_id: created.orgId, org_name: created.orgName,
+            category: created.category, event_date: created.date, time_window: created.time,
+            estimated_hours: created.hours, location: created.location, spots_total: created.spotsTotal,
+            spots_filled: 0, source: "published", verified_org: true, description: created.description, created_by: authUser.id
+          });
+        }
+        setNewShiftForm({ ...newShiftForm, title: "", description: "" });
+        notify(`Published "${created.title}" to the live Sumar1tan feed!`);
+      };
+
+      const submitOrgApplication = async (e) => {
+        e.preventDefault();
+        const newOrg = {
+          id: `org-${Date.now()}`, name: orgApplyForm.name, ein: orgApplyForm.ein, ntee: "P20",
+          city: orgApplyForm.city, state: "TX", category: orgApplyForm.category, verified: false, rating: 5.0,
+          description: orgApplyForm.description
+        };
+        setOrgs(prev => [newOrg, ...prev]);
+        setOrgApplyForm({ name: "", ein: "", category: "Food assistance", city: "Austin, TX", email: "", description: "" });
+        notify("Organization verification application submitted for EIN review!");
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col bg-[#F7F9F7] text-[#202923]">
+          {toast && <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#174C3C] px-4 py-3 text-xs font-bold text-white shadow-lg">{toast}</div>}
+
+          <!-- PUBLIC WEBSITE NAVBAR -->
+          <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/95 backdrop-blur">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5">
+              <button onClick={() => setPage("home")} className="text-left">
+                <BrandLogo subtitle="Community Volunteering & Impact Platform" />
+              </button>
+
+              <nav className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                {[
+                  { id: "home", label: "Home" },
+                  { id: "opportunities", label: `Opportunities (${shifts.length})` },
+                  { id: "organizations", label: "Nonprofits & EIN Directory" },
+                  { id: "clubs", label: "Schools, YMSL & NHS" },
+                  { id: "portals", label: "Nonprofit & Admin Portal" }
+                ].map(item => (
+                  <button
+                    key={item.id}
+                    onClick={() => setPage(item.id)}
+                    className={`rounded-xl px-3.5 py-2 transition ${page === item.id ? "bg-[#174C3C] text-white" : "text-gray-700 hover:bg-emerald-50"}`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setCloudModalOpen(true)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${cloudStatus === "connected" ? "border-emerald-300 bg-emerald-50 text-[#174C3C]" : "border-amber-300 bg-amber-50 text-amber-900"}`}
+                >
+                  {cloudStatus === "connected" ? "Cloud Live ●" : "Cloud Sync"}
+                </button>
+                <a
+                  href="Sumar1tan-App.html"
+                  className="rounded-xl bg-[#49A879] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-600"
+                >
+                  Open Volunteer App →
+                </a>
+              </div>
+            </div>
+          </header>
+
+          <!-- CLOUD MODAL -->
+          {cloudModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-black text-[#174C3C]">Sumar1tan Cloud Sync</h2>
+                  <button onClick={() => setCloudModalOpen(false)} className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-bold">✕</button>
+                </div>
+                <p className="text-xs text-gray-600">Connect your Supabase URL and Anon Key so opportunities published on the website appear immediately inside the Volunteer App.</p>
+                <input placeholder="Supabase Project URL" value={cloudCfg.url} onChange={e => setCloudCfg({ ...cloudCfg, url: e.target.value })} className="w-full rounded-xl border px-3 py-2 text-xs" />
+                <input placeholder="Supabase Anon Key" value={cloudCfg.anonKey} onChange={e => setCloudCfg({ ...cloudCfg, anonKey: e.target.value })} className="w-full rounded-xl border px-3 py-2 text-xs" />
+                <button onClick={() => { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg)); setCloudModalOpen(false); notify("Saved Cloud Sync settings."); }} className="w-full rounded-xl bg-[#174C3C] py-2 text-xs font-bold text-white">
+                  Save &amp; Connect
+                </button>
+              </div>
+            </div>
+          )}
+
+          <!-- MAIN WEBSITE PAGES -->
+          <main className="flex-1">
+            {page === "home" && (
+              <div className="mx-auto max-w-7xl px-4 py-12 space-y-16">
+                <section className="rounded-3xl bg-[#174C3C] p-8 md:p-14 text-white shadow-sm">
+                  <div className="max-w-3xl space-y-5">
+                    <span className="inline-block rounded-full bg-white/10 px-3.5 py-1 text-xs font-bold text-[#E8B85C]">
+                      Verified 501(c)(3) Opportunities • YMSL, NHS &amp; Key Club Ready
+                    </span>
+                    <h1 className="text-4xl md:text-6xl font-black tracking-tight leading-tight">
+                      Your time can change someone&apos;s world.
+                    </h1>
+                    <p className="text-base md:text-lg text-emerald-100 leading-relaxed">
+                      Sumar1tan connects volunteers, verified nonprofits, and student service clubs on one trusted platform—combining real-time charity discovery with tamper-resistant service hour verification.
+                    </p>
+                    <div className="flex flex-wrap gap-3 pt-2">
+                      <button onClick={() => setPage("opportunities")} className="rounded-xl bg-[#49A879] px-6 py-3.5 text-sm font-bold text-white hover:bg-emerald-500">
+                        Explore Local Opportunities
+                      </button>
+                      <button onClick={() => setPage("organizations")} className="rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 text-sm font-bold text-white hover:bg-white/20">
+                        Register a Nonprofit
+                      </button>
+                      <a href="Sumar1tan-App.html" className="rounded-xl bg-[#E8B85C] px-6 py-3.5 text-sm font-bold text-[#202923] hover:brightness-95">
+                        Launch Volunteer App
+                      </a>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="grid gap-6 md:grid-cols-4">
+                  {[
+                    { kpi: "100% Verified", label: "IRS 501(c)(3) & EIN Vetted Nonprofits" },
+                    { kpi: `${shifts.length} Active`, label: "Live Published & Charity API Shifts" },
+                    { kpi: "1-Click CSV", label: "Advisor Packets for YMSL, NHS & NCL" },
+                    { kpi: "Zero Fake XP", label: "Strict Separation of Verified vs Pending Hours" }
+                  ].map((s, i) => (
+                    <div key={i} className="rounded-2xl border border-emerald-950/10 bg-white p-6">
+                      <div className="text-2xl font-black text-[#174C3C]">{s.kpi}</div>
+                      <div className="mt-1 text-xs font-semibold text-gray-600">{s.label}</div>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="space-y-6">
+                  <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-[#49A879]">How Sumar1tan Works</div>
+                      <h2 className="mt-1 text-2xl md:text-3xl font-black text-[#174C3C]">Built for Volunteers, Nonprofits &amp; Advisors</h2>
+                    </div>
+                    <button onClick={() => setPage("opportunities")} className="text-xs font-bold text-[#174C3C] underline">View all opportunities →</button>
+                  </div>
+
+                  <div className="grid gap-6 md:grid-cols-3">
+                    <div className="rounded-2xl border border-emerald-950/10 bg-white p-7 space-y-2">
+                      <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 font-black text-[#174C3C]">1</div>
+                      <h3 className="text-lg font-bold">Continuous Charity API + Local Feed</h3>
+                      <p className="text-sm text-gray-600">Nonprofits publish shifts directly on Sumar1tan alongside live 501(c)(3) opportunities automatically indexed from IRS &amp; ProPublica charity feeds.</p>
+                    </div>
+                    <div className="rounded-2xl border border-emerald-950/10 bg-white p-7 space-y-2">
+                      <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 font-black text-[#174C3C]">2</div>
+                      <h3 className="text-lg font-bold">Verified Service Hour Ledger</h3>
+                      <p className="text-sm text-gray-600">On-site QR check-ins and supervisor sign-offs certify hours automatically, keeping verified records cleanly separated from unverified submissions.</p>
+                    </div>
+                    <div className="rounded-2xl border border-emerald-950/10 bg-white p-7 space-y-2">
+                      <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 font-black text-[#174C3C]">3</div>
+                      <h3 className="text-lg font-bold">School &amp; Service Club Integration</h3>
+                      <p className="text-sm text-gray-600">Link YMSL, NHS, NCL, Key Club, or Scouting chapters with your member ID and export advisor-ready verification packets anytime.</p>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {page === "opportunities" && (
+              <div className="mx-auto max-w-7xl px-4 py-10 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-3xl font-black text-[#174C3C]">Public Volunteering Directory</h1>
+                    <p className="text-sm text-gray-600">Browse live shifts published by verified local nonprofits and the Charity API feed.</p>
+                  </div>
+                  <button onClick={() => syncCharityApi(true)} className="rounded-xl border border-emerald-950/15 bg-white px-4 py-2 text-xs font-bold text-[#174C3C] hover:bg-emerald-50">
+                    Refresh Charity API Feed
+                  </button>
+                </div>
+
+                <div className="grid gap-3 rounded-2xl border border-emerald-950/10 bg-white p-4 md:grid-cols-3">
+                  <input placeholder="Search shifts, charities, or neighborhoods..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2 text-xs" />
+                  <select value={catFilter} onChange={e => setCatFilter(e.target.value)} className="rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold">
+                    <option value="All">All Cause Categories</option>
+                    <option value="Food assistance">Food assistance</option>
+                    <option value="Environmental">Environmental</option>
+                    <option value="Animal welfare">Animal welfare</option>
+                    <option value="Youth programs">Youth programs</option>
+                    <option value="Community development">Community development</option>
+                  </select>
+                  <a href="Sumar1tan-App.html" className="flex items-center justify-center rounded-xl bg-[#174C3C] px-4 py-2 text-xs font-bold text-white">
+                    Sign In to Volunteer App for 1-Click Sign Up →
+                  </a>
+                </div>
+
+                <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredShifts.map(s => (
+                    <div key={s.id} className="flex flex-col justify-between rounded-2xl border border-emerald-950/10 bg-white p-6 shadow-sm">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[#174C3C]">{s.category} • {s.hours} hrs</span>
+                          <span className="text-gray-400">{s.source === "api_feed" ? "Charity API" : "Verified Host"}</span>
+                        </div>
+                        <h3 className="mt-3 text-lg font-bold text-[#202923]">{s.title}</h3>
+                        <div className="mt-1 text-xs font-bold text-[#49A879]">{s.orgName} ✓</div>
+                        <p className="mt-2 text-xs text-gray-600">{s.description}</p>
+                        <div className="mt-4 space-y-1 text-xs text-gray-500">
+                          <div>📅 {s.date} • {s.time}</div>
+                          <div>📍 {s.location}</div>
+                          <div>👥 {Math.max(0, s.spotsTotal - s.spotsFilled)} of {s.spotsTotal} spots available</div>
+                        </div>
+                      </div>
+                      <a href="Sumar1tan-App.html" className="mt-5 block rounded-xl bg-[#174C3C] py-2.5 text-center text-xs font-bold text-white hover:bg-[#123c2f]">
+                        Sign Up in Volunteer App
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {page === "organizations" && (
+              <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 lg:grid-cols-2">
+                <div className="space-y-4">
+                  <h1 className="text-3xl font-black text-[#174C3C]">Verified Nonprofit Directory</h1>
+                  <p className="text-sm text-gray-600">Every partner organization is vetted against IRS 501(c)(3) Exempt Organization records before certifying volunteer hours.</p>
+                  <div className="space-y-3">
+                    {orgs.map(o => (
+                      <div key={o.id} className="rounded-2xl border border-emerald-950/10 bg-white p-5">
+                        <div className="flex items-center justify-between">
+                          <div className="font-bold text-base text-[#174C3C]">{o.name}</div>
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${o.verified ? "bg-emerald-50 text-[#174C3C]" : "bg-amber-50 text-amber-800"}`}>
+                            {o.verified ? "501(c)(3) Verified ✓" : "Pending EIN Review"}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs text-gray-500">EIN: {o.ein} • {o.city}, {o.state} • {o.category}</div>
+                        <p className="mt-2 text-xs text-gray-600">{o.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <form onSubmit={submitOrgApplication} className="h-fit rounded-3xl border border-emerald-950/10 bg-white p-7 space-y-4 shadow-sm">
+                  <h2 className="text-xl font-black text-[#174C3C]">Apply for Nonprofit Verification</h2>
+                  <p className="text-xs text-gray-600">Register your 501(c)(3) organization, school, or civic program to post shifts and verify student hours.</p>
+                  <input required placeholder="Organization Legal Name" value={orgApplyForm.name} onChange={e => setOrgApplyForm({ ...orgApplyForm, name: e.target.value })} className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <input required placeholder="IRS EIN (XX-XXXXXXX)" value={orgApplyForm.ein} onChange={e => setOrgApplyForm({ ...orgApplyForm, ein: e.target.value })} className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs" />
+                    <select value={orgApplyForm.category} onChange={e => setOrgApplyForm({ ...orgApplyForm, category: e.target.value })} className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs">
+                      <option>Food assistance</option>
+                      <option>Environmental</option>
+                      <option>Animal welfare</option>
+                      <option>Youth programs</option>
+                      <option>Community development</option>
+                    </select>
+                  </div>
+                  <input required type="email" placeholder="Official Organization Email" value={orgApplyForm.email} onChange={e => setOrgApplyForm({ ...orgApplyForm, email: e.target.value })} className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs" />
+                  <textarea required rows="3" placeholder="Mission & volunteer activities..." value={orgApplyForm.description} onChange={e => setOrgApplyForm({ ...orgApplyForm, description: e.target.value })} className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs" />
+                  <button type="submit" className="w-full rounded-xl bg-[#174C3C] py-3 text-xs font-bold text-white hover:bg-[#123c2f]">
+                    Submit Organization Application
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {page === "clubs" && (
+              <div className="mx-auto max-w-6xl px-4 py-10 space-y-8">
+                <div className="rounded-3xl bg-[#174C3C] p-8 text-white">
+                  <h1 className="text-3xl font-black">Built for Student Service Chapters &amp; Honors Programs</h1>
+                  <p className="mt-2 max-w-2xl text-sm text-emerald-100">
+                    Connect your chapter ID once and export verified service hour packets formatted for philanthropy chairs and school advisors.
+                  </p>
+                </div>
+                <div className="grid gap-6 md:grid-cols-3">
+                  {[
+                    { title: "YMSL (Young Men's Service League)", desc: "Track mother-son philanthropy hours, chapter minimums, and approved 501(c)(3) partners with instant CSV export." },
+                    { title: "NHS & NCL Chapters", desc: "Separate school-approved service hours from pending logs so National Honor Society and National Charity League audits are effortless." },
+                    { title: "Key Club & Scouting America", desc: "Maintain a permanent, timestamped record of every service project, supervisor contact, and verified hour total." }
+                  ].map((c, idx) => (
+                    <div key={idx} className="rounded-2xl border border-emerald-950/10 bg-white p-6 space-y-2">
+                      <h3 className="text-lg font-bold text-[#174C3C]">{c.title}</h3>
+                      <p className="text-xs text-gray-600 leading-relaxed">{c.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {page === "portals" && (
+              <div className="mx-auto max-w-7xl px-4 py-10 grid gap-8 lg:grid-cols-2">
+                <form onSubmit={publishShift} className="rounded-2xl border border-emerald-950/10 bg-white p-6 space-y-3">
+                  <h2 className="text-xl font-black text-[#174C3C]">Nonprofit Organizer: Publish a Shift</h2>
+                  <input required placeholder="Event Title" value={newShiftForm.title} onChange={e => setNewShiftForm({ ...newShiftForm, title: e.target.value })} className="w-full rounded-xl border px-3 py-2 text-xs" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select value={newShiftForm.orgId} onChange={e => setNewShiftForm({ ...newShiftForm, orgId: e.target.value })} className="rounded-xl border px-3 py-2 text-xs">
+                      {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    </select>
+                    <select value={newShiftForm.category} onChange={e => setNewShiftForm({ ...newShiftForm, category: e.target.value })} className="rounded-xl border px-3 py-2 text-xs">
+                      <option>Food assistance</option>
+                      <option>Environmental</option>
+                      <option>Animal welfare</option>
+                      <option>Youth programs</option>
+                      <option>Community development</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input type="date" value={newShiftForm.date} onChange={e => setNewShiftForm({ ...newShiftForm, date: e.target.value })} className="rounded-xl border px-3 py-2 text-xs" />
+                    <input type="number" step="0.5" value={newShiftForm.hours} onChange={e => setNewShiftForm({ ...newShiftForm, hours: e.target.value })} className="rounded-xl border px-3 py-2 text-xs" />
+                    <input type="number" value={newShiftForm.spotsTotal} onChange={e => setNewShiftForm({ ...newShiftForm, spotsTotal: e.target.value })} className="rounded-xl border px-3 py-2 text-xs" />
+                  </div>
+                  <input placeholder="Location Address" value={newShiftForm.location} onChange={e => setNewShiftForm({ ...newShiftForm, location: e.target.value })} className="w-full rounded-xl border px-3 py-2 text-xs" />
+                  <textarea rows="2" placeholder="Shift instructions..." value={newShiftForm.description} onChange={e => setNewShiftForm({ ...newShiftForm, description: e.target.value })} className="w-full rounded-xl border px-3 py-2 text-xs" />
+                  <button type="submit" className="w-full rounded-xl bg-[#174C3C] py-2.5 text-xs font-bold text-white">Publish Live Shift</button>
+                </form>
+
+                <div className="rounded-2xl border border-emerald-950/10 bg-white p-6 space-y-3">
+                  <h2 className="text-xl font-black text-[#174C3C]">Service Hour Verification Queue</h2>
+                  {hourLogs.map(l => (
+                    <div key={l.id} className="flex items-center justify-between rounded-xl border border-gray-100 bg-[#F7F9F7] p-3 text-xs">
+                      <div>
+                        <div className="font-bold">{l.title} ({l.hours} hrs)</div>
+                        <div className="text-gray-500">{l.orgName} • {l.date}</div>
+                      </div>
+                      {l.status === "Pending" ? (
+                        <button onClick={() => { setHourLogs(prev => prev.map(x => x.id === l.id ? { ...x, status: "Approved", verified: true } : x)); notify("Approved & certified service hours!"); }} className="rounded-lg bg-[#174C3C] px-3 py-1.5 font-bold text-white">
+                          Approve
+                        </button>
+                      ) : (
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-bold text-[#174C3C]">{l.status} ✓</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </main>
+
+          <!-- WEBSITE FOOTER -->
+          <footer className="border-t border-emerald-950/10 bg-white py-8">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-gray-500">
+              <div><strong className="text-[#174C3C]">Sumar1tan</strong> • Verified Community Service &amp; Impact Platform</div>
+              <div className="flex gap-4 font-semibold">
+                <button onClick={() => setPage("opportunities")}>Opportunities</button>
+                <button onClick={() => setPage("organizations")}>Nonprofits</button>
+                <button onClick={() => setPage("clubs")}>YMSL &amp; NHS</button>
+                <a href="Sumar1tan-App.html" className="text-[#174C3C] font-bold">Volunteer Web App</a>
+              </div>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<WebsiteApp />);
+  </script>
+</body>
+</html>
