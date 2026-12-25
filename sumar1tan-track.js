@@ -70,7 +70,7 @@
     if (!s.open) {
       // A visit always starts with a page view, including when someone comes back to an old tab and clicks something.
       if (!events || !events.length) return;
-      if (events[0].e !== "page_view") { view = { key: newId(), ms: 0, scroll: 0 }; sentMs = 0; events.unshift({ e: "page_view", p: current, d: "" }); }
+      if (events[0].e !== "page_view") { view = { key: newId(), ms: 0, next: 10000, scroll: 0 }; sentMs = 0; events.unshift({ e: "page_view", p: current, d: "" }); }
       s.open = 1; set("sessionStorage", "s1t_visit", JSON.stringify(s));
     }
     var p = { v: vid, s: s.id, k: view && view.key, ev: events || [] };
@@ -98,7 +98,7 @@
     if (!view || document.visibilityState !== "visible" || now - lastInput > IDLE) return;
     view.ms += gap; view.scroll = Math.max(view.scroll, depth());
     // Report at 10 seconds, then every 20, so "active now" stays accurate without flooding the database.
-    if (view.ms - sentMs >= (sentMs ? 20000 : 10000)) flush();
+    if (view.ms >= view.next) { view.next = view.ms + 20000; flush(); }
   }
   function flush() { if (view && (view.ms > sentMs || vitalsDirty)) { sentMs = view.ms; send(null, true); } }
   setInterval(tick, 1000);
@@ -113,7 +113,7 @@
 
   function page(p) {
     if (view) { tickFinal(); flush(); }
-    current = String(p || "home").slice(0, 40); view = { key: newId(), ms: 0, scroll: 0 }; sentMs = 0; lastTick = lastInput = Date.now();
+    current = String(p || "home").slice(0, 40); view = { key: newId(), ms: 0, next: 10000, scroll: 0 }; sentMs = 0; lastTick = lastInput = Date.now();
     track("page_view");
   }
 
@@ -167,8 +167,9 @@
   // data-auto: work out the page from the address. Only the first part is kept, so IDs and names in links are never recorded.
   if (auto) {
     var route = function () {
-      var h = location.hash.replace(/^#!?\/?/, "").split(/[/?]/)[0], p = location.pathname.replace(/^\/|\.html?$/g, "").split("/")[0];
-      return (h || p || "home").replace(/^index$/, "home");
+      var h = location.hash.replace(/^#!?\/?/, "").split(/[/?]/)[0], p = location.pathname.split("/").filter(Boolean);
+      if (location.host.slice(-10) === ".github.io") p.shift();
+      return h || (p[0] || "home").replace(/\.html?$/, "").replace(/^index$/, "home");
     }, last = null;
     var check = function () { var r = route(); if (r !== last) { last = r; page(r); } };
     addEventListener("hashchange", check); addEventListener("popstate", check);
