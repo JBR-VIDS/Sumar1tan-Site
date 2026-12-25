@@ -1,4 +1,5 @@
--- Sumar1tan analytics. Paste into Supabase > SQL Editor and run. Safe to run again.
+-- Sumar1tan analytics. Already applied to the Sumar1tan Supabase project; kept here for reference. Safe to run again.
+-- Dashboard access uses the project's existing admin list (public.sumar_admins).
 create table if not exists public.analytics_events (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
@@ -13,16 +14,26 @@ alter table public.analytics_events add column if not exists detail text not nul
 create index if not exists analytics_events_time on public.analytics_events (created_at);
 create index if not exists analytics_events_visitor on public.analytics_events (visitor_id);
 
-create table if not exists public.analytics_admins (email text primary key);
-
 alter table public.analytics_events enable row level security;
-alter table public.analytics_admins enable row level security;
-revoke all on public.analytics_events, public.analytics_admins from anon, authenticated;
+revoke all on public.analytics_events from anon, authenticated;
 
 -- Visitors can add events (not choose the timestamp), and can read nothing.
 grant insert (visitor_id, session_id, event, page, referrer, detail, device) on public.analytics_events to anon, authenticated;
 drop policy if exists analytics_insert on public.analytics_events;
 create policy analytics_insert on public.analytics_events for insert to anon, authenticated with check (true);
+
+-- The volunteer app shares this database, so junk traffic must not be able to fill it up.
+create or replace function public.analytics_limit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from (select 1 from public.analytics_events where created_at > now() - interval '1 minute' limit 600) m) >= 600
+  or (select count(*) from (select 1 from public.analytics_events where created_at > now() - interval '1 day' limit 20000) d) >= 20000
+  then return null; end if;
+  return new;
+end $$;
+revoke all on function public.analytics_limit() from public, anon, authenticated;
+drop trigger if exists analytics_limit on public.analytics_events;
+create trigger analytics_limit before insert on public.analytics_events for each row execute function public.analytics_limit();
 
 -- Headline numbers for one time window.
 create or replace function public.analytics_kpis(a timestamptz, b timestamptz)
@@ -62,10 +73,7 @@ declare
   first_at timestamptz;
   result json;
 begin
-  if not exists (
-    select 1 from public.analytics_admins a join auth.users u on lower(u.email) = lower(a.email)
-    where u.id = auth.uid() and u.email_confirmed_at is not null
-  ) then
+  if not public.sumar_is_admin() then
     raise exception 'NOT_ADMIN';
   end if;
 
@@ -126,6 +134,3 @@ end $$;
 revoke all on function public.analytics_summary(int) from public, anon;
 grant execute on function public.analytics_summary(int) to authenticated;
 notify pgrst, 'reload schema';
-
--- LAST STEP: put your email here and run this line.
--- insert into public.analytics_admins (email) values ('you@example.com') on conflict do nothing;

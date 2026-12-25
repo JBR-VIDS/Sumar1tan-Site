@@ -56,8 +56,6 @@ label.check{display:flex;gap:9px;align-items:center;min-height:42px}label.check 
 .field{display:block;margin-top:10px}.field span{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
 .field input{width:100%;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .narrow{max-width:620px;margin:auto}
-ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}.steps>li{counter-increment:s;position:relative;padding:16px 0 16px 42px;border-top:1px solid var(--line)}
-.steps>li:before{content:counter(s);position:absolute;left:0;top:14px;width:28px;height:28px;border-radius:50%;background:var(--soft);text-align:center;line-height:28px;font-weight:700}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.acts a.btn{text-decoration:none;color:inherit}
 .busy{opacity:.55}
 @media(max-width:760px){.kpis{grid-template-columns:repeat(3,1fr)}.kpis button{padding:12px 10px 9px}.kpis b{font-size:22px}.kpis button:nth-child(3){border-top-right-radius:13px}.kpis button:last-child{border-top-right-radius:0}.two{grid-template-columns:minmax(0,1fr)}.three{gap:8px}.three .card{padding:12px}.three b{font-size:19px}.seg{width:100%}.seg button{flex:1;padding:7px 4px}}
@@ -70,27 +68,8 @@ ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}.steps>li{counter-in
 </header>
 <div id="note" role="status" hidden></div>
 
-<section id="setup" class="card narrow" hidden>
-  <h2 style="font-size:20px">Connect your data</h2>
-  <p class="mute" style="margin:4px 0 14px">Nothing is being recorded yet. These four steps turn it on. What you type here only goes to your own Supabase project.</p>
-  <ol class="steps">
-    <li><h2>Create a Supabase project</h2><p class="mute">The free plan is enough to start. Skip this if you already have one.</p>
-      <div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://supabase.com/dashboard/new">Open Supabase</a></div></li>
-    <li><h2>Create your login</h2><p class="mute">Choose Add user, then Create new user, and leave Auto Confirm on. This is what you'll sign in here with.</p>
-      <div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/_/auth/users">Open Users</a></div></li>
-    <li><h2>Set up the database</h2><p class="mute">Enter the same email, copy the code, then paste it into the SQL Editor and press Run.</p>
-      <label class="field"><span>Your email</span><input id="sEmail" type="email" autocomplete="email"></label>
-      <div class="acts"><button class="btn main" id="copySql">Copy database code</button><a class="btn" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/_/sql/new">Open SQL Editor</a></div><p class="mute" id="sqlMsg" role="status"></p></li>
-    <li><h2>Link the site</h2><p class="mute">Paste both values, check them, then replace everything in the GitHub file and commit. The site updates about a minute later.</p>
-      <label class="field"><span>Project URL</span><input id="sUrl" inputmode="url" placeholder="https://abcd1234.supabase.co" autocomplete="off"></label>
-      <label class="field"><span>Publishable or anon key</span><input id="sKey" autocomplete="off" spellcheck="false"></label>
-      <div class="acts"><button class="btn main" id="copyCfg">Check and copy</button><a class="btn" target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/_/settings/api-keys">Find my keys</a><a class="btn" target="_blank" rel="noopener" href="https://github.com/JBR-VIDS/Sumar1tan-Site/edit/main/sumar1tan-config.js">Edit file on GitHub</a></div><p class="mute" id="cfgMsg" role="status"></p></li>
-  </ol>
-  <button class="btn" id="preview">Preview with sample data</button>
-</section>
-
 <form id="login" class="card narrow" style="max-width:400px" hidden>
-  <h2 style="font-size:20px">Sign in</h2><p class="mute">Use the login you created in Supabase.</p>
+  <h2 style="font-size:20px">Sign in</h2><p class="mute">Use your Sumar1tan admin account.</p>
   <label class="field"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
   <label class="field"><span>Password</span><input id="pw" type="password" autocomplete="current-password" required></label>
   <p id="err" class="down" role="alert" style="margin:8px 0"></p><button class="btn main" style="width:100%">Sign in</button>
@@ -266,16 +245,16 @@ function render(d) {
   $("updated").textContent = d.before || demo ? `Compared with ${PREV[days]}` : d.first_event ? `Tracking since ${new Date(d.first_event).toLocaleDateString("en-US", {month: "short", day: "numeric"})}` : "";
 }
 function note(html) { $("note").hidden = !html; $("note").innerHTML = html || ""; }
-function show(id) { for (const x of ["setup", "login", "app"]) $(x).hidden = x !== id; if (id !== "app") $("live").hidden = true; }
+function show(id) { for (const x of ["login", "app"]) $(x).hidden = x !== id; if (id !== "app") $("live").hidden = true; }
 
 async function load() {
   if (demo) {
     show("app"); $("footActs").hidden = $("ignoreWrap").hidden = true;
-    note(`<b>Sample data.</b> Every number here is made up. <button id="leave">${connected ? "See real data" : "Set up real data"}</button>`);
+    note(`<b>Sample data.</b> Every number here is made up. <button id="leave">See real data</button>`);
     $("leave").onclick = () => { location.href = location.pathname; };
     return render(sample(days));
   }
-  if (!connected) return show("setup");
+  if (!connected) return note("Not connected. Add the project URL and publishable key to <b>sumar1tan-config.js</b>.");
   if (!sb) return note("Couldn't load the Supabase library. Check your connection and reload.");
   const mine = ++req, {data: {session}} = await sb.auth.getSession();
   if (!session) { note(""); return show("login"); }
@@ -286,7 +265,7 @@ async function load() {
   if (error) {
     const m = error.message || "";
     note(error.code === "PGRST202" ? "The database isn't set up yet. Run <b>analytics.sql</b> in Supabase's SQL Editor, then reload."
-      : m.includes("NOT_ADMIN") ? `<b>${esc(session.user.email)}</b> isn't on the admin list. Add it with the last line of analytics.sql, or <button id="sw">sign in as someone else</button>.`
+      : m.includes("NOT_ADMIN") ? `<b>${esc(session.user.email)}</b> isn't a Sumar1tan admin. <button id="sw">Sign in with another account</button>`
       : `Couldn't load the numbers: ${esc(m || "no connection")}. ${last ? "Showing the last ones that loaded." : ""}`);
     if ($("sw")) $("sw").onclick = signOut;
     return;
@@ -311,36 +290,6 @@ $("csv").onclick = () => {
 };
 try { $("ignore").checked = localStorage.getItem("s1t_ignore") === "1"; } catch (e) {}
 $("ignore").onchange = e => { try { localStorage.setItem("s1t_ignore", e.target.checked ? "1" : "0"); } catch (x) {} };
-
-/* ---------- setup ---------- */
-$("preview").onclick = () => { demo = true; load(); scrollTo(0, 0); };
-$("copySql").onclick = async () => {
-  const email = $("sEmail").value.trim(), out = $("sqlMsg");
-  if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email)) { out.textContent = "Enter the email you'll sign in with first."; return; }
-  try {
-    const r = await fetch("analytics.sql"); if (!r.ok) throw 0;
-    const sql = (await r.text()).replace(/^-- (insert into public\.analytics_admins.*)you@example\.com/m, (_, a) => a + email);
-    await navigator.clipboard.writeText(sql); out.textContent = "Copied. Paste it into the SQL Editor and press Run.";
-  } catch (e) { out.textContent = "Couldn't copy. Open analytics.sql in your GitHub repo and copy it from there."; }
-};
-$("copyCfg").onclick = async () => {
-  const out = $("cfgMsg"), u = $("sUrl").value.trim().replace(/\/(rest\/v1\/?)?$/, ""), k = $("sKey").value.trim();
-  let role = ""; try { role = JSON.parse(atob(k.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role; } catch (e) {}
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(u)) { out.textContent = "That URL should look like https://abcd1234.supabase.co"; return; }
-  if (k.startsWith("sb_secret_") || role === "service_role") { out.textContent = "Stop: that's the secret key. It gives full control of your database, and this repo is public. Use the publishable or anon key."; return; }
-  if (!k.startsWith("sb_publishable_") && role !== "anon") { out.textContent = "That doesn't look like a publishable or anon key. Copy it again."; return; }
-  const cfg = `// Public values only. Never put a secret or service_role key here.\nwindow.SUMAR1TAN_SUPABASE_URL = "${u}";\nwindow.SUMAR1TAN_SUPABASE_ANON_KEY = "${k.replace(/[^\w.-]/g, "")}";\n`;
-  out.textContent = "Checking...";
-  let status = "";
-  try {
-    const h = {apikey: k, "Content-Type": "application/json"}; if (role) h.Authorization = "Bearer " + k;
-    const r = await fetch(u + "/rest/v1/rpc/analytics_summary", {method: "POST", headers: h, body: '{"days":1}'}), j = await r.json().catch(() => ({}));
-    // Signed-out callers must be refused; "permission denied" proves the function exists and is locked.
-    status = j.code === "42501" ? "Checked: the database is ready. " : j.code === "PGRST202" ? "Warning: the database code from step 3 hasn't been run yet. " : r.status === 401 ? "Warning: Supabase rejected that key. " : "";
-  } catch (e) { status = "Warning: couldn't reach that project. Check the URL. "; }
-  try { await navigator.clipboard.writeText(cfg); out.textContent = status + "Copied. Replace everything in the GitHub file with it, then commit."; }
-  catch (e) { out.textContent = status + "Couldn't copy. Paste the two values into the GitHub file by hand."; }
-};
 
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => last && !$("app").hidden && (drawChart(last), drawHours(last.hours)), 150); });
 load();

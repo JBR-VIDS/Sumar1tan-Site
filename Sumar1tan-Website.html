@@ -162,7 +162,8 @@
             supabaseRef.current = sb;
             const { data } = await sb.auth.getSession();
             setAuthUser(data?.session?.user || null);
-            const { data: opps } = await sb.from("opportunities").select("*").order("created_at", { ascending: false });
+            const { data: opps, error: oppsError } = await sb.from("opportunities").select("*").order("created_at", { ascending: false });
+            if (oppsError) { setCloudStatus("local"); return; }
             if (opps && opps.length > 0) {
               setShifts(opps.map(r => ({
                 id: r.id, title: r.title, orgId: r.org_id, orgName: r.org_name, category: r.category,
