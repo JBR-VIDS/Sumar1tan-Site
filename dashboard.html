@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Sumar1tan Analytics</title>
+<style>
+:root{--bg:#f7f9f7;--card:#fff;--ink:#202923;--mute:#66716a;--line:#e3e8e4;--a:#2a78d6;--b:#eb6834}
+@media(prefers-color-scheme:dark){:root{--bg:#101211;--card:#191919;--ink:#f2f4f2;--mute:#a3aca6;--line:#2e3330;--a:#3987e5;--b:#d95926}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px}h1{font-size:22px;margin:0}h2{font-size:14px;margin:0 0 10px}
+header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.tiles b{display:block;font-size:28px}.tiles span,.mute{color:var(--mute);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.stack{display:grid;gap:10px}
+#banner{background:#fab219;color:#1a1a1a;border-radius:8px;padding:10px 12px;font-weight:600;margin-bottom:10px}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--mute);font-size:11px}
+.row{margin:8px 0}.row div{display:flex;justify-content:space-between;gap:8px}.row i{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--a)}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 5px 0 0}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:4px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<header><h1>Sumar1tan Analytics</h1>
+<div><select id="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+<button id="out" hidden>Sign out</button></div></header>
+<div id="banner" hidden></div>
+<form id="login" class="card" hidden><h2>Admin sign in</h2>
+<input id="email" type="email" placeholder="Email" autocomplete="username" required>
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
+<button>Sign in</button><p id="err" class="mute"></p></form>
+<div id="app" class="stack" hidden>
+<div class="tiles" id="tiles"></div>
+<div class="card"><h2>Visitors and page views per day</h2>
+<div class="mute"><i class="key" style="background:var(--a)"></i>Visitors &nbsp; <i class="key" style="background:var(--b)"></i>Page views</div>
+<div id="chart"></div><div id="tip" class="mute">Hover or tap the chart for a day's numbers.</div>
+<details><summary>Table</summary><div id="table"></div></details></div>
+<div class="grid"><div class="card"><h2>Top pages (views)</h2><div id="pages"></div></div>
+<div class="card"><h2>Traffic sources (visits)</h2><div id="sources"></div></div>
+<div class="card"><h2>Devices (visitors)</h2><div id="devices"></div></div></div>
+<div class="mute">"Visitors" counts browsers, not people: one person on a phone and a laptop counts twice. "Active now" means seen in the last 5 minutes.</div>
+</div></main>
+<script src="sumar1tan-config.js"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const url = window.SUMAR1TAN_SUPABASE_URL, key = window.SUMAR1TAN_SUPABASE_ANON_KEY;
+const demo = !url || !key || new URLSearchParams(location.search).has("demo");
+const sb = !demo && window.supabase ? supabase.createClient(url, key) : null;
+
+function sample(n) {
+  const daily = Array.from({length: n}, (_, i) => {
+    const v = Math.round(18 + 9 * Math.sin(i / 3) + (i % 7) * 2);
+    return {day: new Date(Date.now() - (n - 1 - i) * 864e5).toLocaleDateString("en-CA"), visitors: v, views: Math.round(v * 2.6)};
+  });
+  const sum = k => daily.reduce((a, d) => a + d[k], 0), v = Math.round(sum("visitors") * .7);
+  const list = (...x) => x.map(([name, value]) => ({name, value}));
+  return {active_now: 4, visitors: v, visits: sum("visitors"), views: sum("views"), shares: n, app_clicks: n * 3, applications: 2, daily,
+    pages: list(["home", n * 25], ["opportunities", n * 18], ["organizations", n * 8], ["clubs", n * 5]),
+    sources: list(["Direct / unknown", n * 15], ["instagram.com", n * 7], ["google.com", n * 5]),
+    devices: list(["Mobile", Math.round(v * .7)], ["Desktop", v - Math.round(v * .7)])};
+}
+
+function bars(el, items) {
+  const max = Math.max(1, ...items.map(x => x.value));
+  $(el).innerHTML = items.length ? items.map(x => `<div class="row"><div><span>${esc(x.name)}</span><b>${x.value}</b></div><i style="width:${x.value / max * 100}%"></i></div>`).join("") : '<span class="mute">No data yet</span>';
+}
+
+function chart(daily) {
+  const W = Math.max(300, $("chart").clientWidth), H = 220, L = 34, R = 8, T = 10, B = 22;
+  const max = Math.ceil(Math.max(4, ...daily.flatMap(d => [d.views, d.visitors])) / 4) * 4;
+  const x = i => L + i * (W - L - R) / Math.max(1, daily.length - 1), y = v => T + (H - T - B) * (1 - v / max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily visitors and page views">`;
+  for (let i = 0; i <= 4; i++) { const v = max * i / 4; s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; }
+  for (const [k, c] of [["visitors", "a"], ["views", "b"]]) s += `<polyline fill="none" stroke="var(--${c})" stroke-width="2" points="${daily.map((d, i) => x(i) + "," + y(d[k])).join(" ")}"/>`;
+  s += `<text x="${L}" y="${H - 5}">${daily[0].day.slice(5)}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${daily.at(-1).day.slice(5)}</text><line id="cross" y1="${T}" y2="${H - B}" stroke="var(--mute)" visibility="hidden"/></svg>`;
+  $("chart").innerHTML = s;
+  const svg = $("chart").firstChild;
+  svg.onpointermove = svg.onpointerdown = e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(daily.length - 1, Math.round((px - L) / (W - L - R) * (daily.length - 1))));
+    const c = $("cross"); c.setAttribute("x1", x(i)); c.setAttribute("x2", x(i)); c.setAttribute("visibility", "visible");
+    $("tip").textContent = `${daily[i].day}: ${daily[i].visitors} visitors, ${daily[i].views} page views`;
+  };
+}
+
+function render(d) {
+  $("app").hidden = false;
+  $("tiles").innerHTML = [["Active now", d.active_now], ["Visitors", d.visitors], ["Visits", d.visits], ["Page views", d.views], ["Shares", d.shares], ["Volunteer app clicks", d.app_clicks], ["Nonprofit applications", d.applications]]
+    .map(([l, v]) => `<div class="card"><span>${l}</span><b>${Number(v).toLocaleString()}</b></div>`).join("");
+  chart(d.daily);
+  $("table").innerHTML = "<table><tr><th>Day</th><th>Visitors</th><th>Views</th></tr>" + d.daily.map(r => `<tr><td>${esc(r.day)}</td><td>${r.visitors}</td><td>${r.views}</td></tr>`).join("") + "</table>";
+  bars("pages", d.pages); bars("sources", d.sources); bars("devices", d.devices);
+}
+
+function fail(msg) { $("banner").textContent = msg; $("banner").hidden = false; }
+
+async function load() {
+  const n = +$("days").value;
+  if (demo) { fail("SAMPLE DATA: these numbers are made up. Fill in sumar1tan-config.js to see real ones."); return render(sample(n)); }
+  if (!sb) return fail("Could not load the Supabase library.");
+  const {data: {session}} = await sb.auth.getSession();
+  $("login").hidden = !!session; $("out").hidden = !session;
+  if (!session) { $("app").hidden = true; return; }
+  const {data, error} = await sb.rpc("analytics_summary", {days: n});
+  if (error) { $("app").hidden = true; return fail(error.message); }
+  $("banner").hidden = true; render(data);
+}
+$("days").onchange = load;
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await sb.auth.signInWithPassword({email: $("email").value, password: $("pw").value});
+  $("err").textContent = error ? error.message : ""; if (!error) load();
+};
+$("out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+load();
+if (!demo) setInterval(load, 60000);
+</script>
+</body></html>
